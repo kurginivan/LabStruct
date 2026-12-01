@@ -80,7 +80,7 @@ const map<string, int>& commands() {
             {"MDEL", 3}, {"MSET", 4}, {"MLEN", 2},
             {"SPUSH", 3}, {"SPOP", 2}, {"SGET", 2},
             {"QPUSH", 3}, {"QPOP", 2}, {"QGET", 2},
-            {"TINSERT", 3}, {"TDEL", 3}, {"TGET", 3}, {"ISMEMBER", 3}, {"TSHOW", 2}};
+            {"TINSERT", 3}, {"TDEL", 3}, {"TGET", 3}, {"TFIND", 3}, {"ISMEMBER", 3}, {"TSHOW", 2}};
         for (char c : string("MFLSQT")) {
             m[string(1, c) + "CREATE"] = 2;
         }
@@ -91,6 +91,8 @@ const map<string, int>& commands() {
             for (const auto& op : {"DELBEFORE", "DELAFTER"}) m[p + op] = 3;
             for (const auto& op : {"DELFRONT", "DELBACK", "LEN", "REVERSE"}) m[p + op] = 2;
         }
+        m["LPUSHMANY"] = -1;
+        m["LPUSHFRONTMANY"] = -1;
         return m;
     }();
     return result;
@@ -214,7 +216,10 @@ QueryResult Database::execute(const string& query) {
     const string& op = args[0];
     auto spec = commands().find(op);
     if (spec == commands().end()) throw invalid_argument("Unknown command: " + op);
-    if (args.size() != static_cast<size_t>(spec->second)) throw invalid_argument("Wrong argument count");
+    if ((spec->second < 0 && args.size() < 3) ||
+        (spec->second >= 0 && args.size() != static_cast<size_t>(spec->second))) {
+        throw invalid_argument("Wrong argument count");
+    }
     if (!validName(args[1])) throw invalid_argument("Invalid container name");
     int a = 0;
     if (args.size() > 2) {
@@ -232,7 +237,8 @@ QueryResult Database::execute(const string& query) {
     char type = op == "ISMEMBER" ? 'T' : op[0];
     string action = op.substr(1);
     bool create = action == "CREATE";
-    bool autoCreate = action == "PUSH" || action == "PUSHFRONT" || action == "PUSHBACK" || op == "TINSERT";
+    bool autoCreate = action == "PUSH" || action == "PUSHFRONT" || action == "PUSHBACK" ||
+                      op == "LPUSHMANY" || op == "LPUSHFRONTMANY" || op == "TINSERT";
     if (found != containers.end() && found->second->type != type) throw invalid_argument("Container type mismatch");
     if (create && found != containers.end()) throw invalid_argument("Container already exists");
     if (found == containers.end()) {
@@ -256,6 +262,16 @@ QueryResult Database::execute(const string& query) {
         auto add = [&](int index, const string& value) { if (type == 'F') insertSingly(c.singly, index, value); else insertDoubly(c.doubly, index, value); };
         auto erase = [&](int index) { return type == 'F' ? eraseSingly(c.singly, index) : eraseDoubly(c.doubly, index); };
         auto length = [&] { return type == 'F' ? singlyLength(c.singly) : doublyLength(c.doubly); };
+
+        if (op == "LPUSHMANY" || op == "LPUSHFRONTMANY") {
+            vector<string> values(args.begin() + 2, args.end());
+            if (op == "LPUSHMANY") {
+                for (const string& value : values) pushBackDoubly(c.doubly, value);
+            } else {
+                for (auto it = values.rbegin(); it != values.rend(); ++it) pushFrontDoubly(c.doubly, *it);
+            }
+            return {format(values), true};
+        }
 
         if (action == "PUSH" || action == "PUSHBACK") {
             if (type == 'F') pushBack(c.singly, valA); else pushBackDoubly(c.doubly, valA);
@@ -306,6 +322,10 @@ QueryResult Database::execute(const string& query) {
     }
 
     if (op == "TSHOW") return {treeDiagram(c.tree), false};
+    if (op == "TFIND") {
+        int value = number(valA);
+        return {searchAVL(c.tree, value) ? "TRUE" : "FALSE", false};
+    }
     bool exists = searchAVL(c.tree, a);
     if (op == "TINSERT") { c.tree = insert(c.tree, a); return {exists ? "FALSE" : "TRUE", !exists}; }
     if (op == "TDEL") { c.tree = remove(c.tree, a); return {exists ? "TRUE" : "FALSE", exists}; }

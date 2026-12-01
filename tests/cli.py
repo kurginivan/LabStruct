@@ -88,6 +88,17 @@ class CLI(unittest.TestCase):
             self.query(f'PRINT {name}', '[7]')
             self.query(f'{p}DEL {name} 0', '7')
 
+    def test_doubly_list_bulk_push(self):
+        self.query('LPUSHMANY list 4 5 6', '[4 5 6]')
+        self.query('LPUSHFRONTMANY list 1 2 3', '[1 2 3]')
+        self.query('PRINT list', '[1 2 3 4 5 6]')
+        self.query('LREVERSE list', '[6 5 4 3 2 1]')
+        self.query('LPUSHMANY list 7', '[7]')
+        self.query('PRINT list', '[1 2 3 4 5 6 7]')
+        self.query('LPUSHMANY empty', fail=True)
+        self.query('LCREATE singly', 'OK')
+        self.query('LPUSHFRONTMANY singly 1 2', fail=True)
+
     def test_stack_queue(self):
         for p, order in [('S', [3, 2, -1]), ('Q', [-1, 2, 3])]:
             name = p.lower()
@@ -115,6 +126,16 @@ class CLI(unittest.TestCase):
             self.query(f'TGET t {v}', 'FALSE')
         self.query('TDEL t 99', 'FALSE')
         self.query('PRINT t', '[]')
+
+    def test_tree_find_value(self):
+        self.file.write_text('LABSTRUCT 1\nT t 3 -2147483648 20 2147483647\n')
+        before = self.file.read_bytes()
+        self.query('TFIND t 20', 'TRUE')
+        self.query('TFIND t -2147483648', 'TRUE')
+        self.query('TFIND t 0', 'FALSE')
+        self.query('TFIND t 2147483648', fail=True)
+        self.query('TFIND t not-a-number', fail=True)
+        self.assertEqual(self.file.read_bytes(), before)
 
     @unittest.skipIf(GO, 'AVL belongs to C++ per specification')
     def test_avl_diagram(self):

@@ -49,7 +49,7 @@ run 'MPUSH arr 10'
 - `MINSERT` допускает индекс от `0` до `длина` включительно.
 - Команды списков `PUSHBEFORE`, `PUSHAFTER`, `DELBEFORE`, `DELAFTER` принимают индекс опорного элемента, а не его значение. Для удаления сосед должен существовать.
 - `CREATE` создаёт пустую структуру и выводит `OK`. Повторное создание существующего имени — ошибка, данные не очищаются.
-- `MPUSH`, `FPUSH`, `FPUSHFRONT`, `FPUSHBACK`, `LPUSH`, `LPUSHFRONT`, `LPUSHBACK`, `SPUSH`, `QPUSH`, `TINSERT` автоматически создают структуру, если её ещё нет. Остальные операции требуют существующую структуру.
+- `MPUSH`, `FPUSH`, `FPUSHFRONT`, `FPUSHBACK`, `LPUSH`, `LPUSHFRONT`, `LPUSHBACK`, `LPUSHMANY`, `LPUSHFRONTMANY`, `SPUSH`, `QPUSH`, `TINSERT` автоматически создают структуру, если её ещё нет. Остальные операции требуют существующую структуру.
 
 ## Общая команда вывода
 
@@ -135,6 +135,8 @@ run 'MPUSH arr 10'
 | `LPUSH имя значение` | Добавить в конец; вывести значение. |
 | `LPUSHFRONT имя значение` | Добавить в голову; вывести значение. |
 | `LPUSHBACK имя значение` | Добавить в хвост; аналог `LPUSH`. |
+| `LPUSHMANY имя значение...` | Добавить одно или более значений в хвост в порядке аргументов; вывести список добавленных значений. |
+| `LPUSHFRONTMANY имя значение...` | Добавить одно или более значений в начало, сохранив порядок аргументов; вывести список добавленных значений. |
 | `LPUSHBEFORE имя индекс значение` | Вставить перед элементом с указанным индексом; вывести значение. |
 | `LPUSHAFTER имя индекс значение` | Вставить после элемента с указанным индексом; вывести значение. |
 | `LGET имя индекс` | Вывести элемент по индексу. |
@@ -168,6 +170,10 @@ run 'MPUSH arr 10'
 ./dbms --file file.data --query 'LDELFRONT list2' # 5
 ./dbms --file file.data --query 'LDELBACK list2' # 40
 ./dbms --file file.data --query 'PRINT list2' # []
+./dbms --file file.data --query 'LPUSHMANY list2 5 6' # [5 6]
+./dbms --file file.data --query 'LPUSHFRONTMANY list2 1 2' # [1 2], сохраняет порядок аргументов
+./dbms --file file.data --query 'PRINT list2' # [1 2 5 6]
+./dbms --file file.data --query 'LREVERSE list2' # [6 5 2 1]
 ```
 
 ## Стек — S
@@ -221,6 +227,7 @@ run 'MPUSH arr 10'
 | `TCREATE имя` | Создать пустое дерево; `OK`. |
 | `TINSERT имя значение` | Добавить ключ; `TRUE`, если добавлен, `FALSE`, если уже есть. |
 | `TGET имя значение` | Проверить наличие ключа; `TRUE` или `FALSE`. |
+| `TFIND имя значение` | Найти узел с указанным значением; `TRUE`, если найден, иначе `FALSE`. |
 | `ISMEMBER имя значение` | Аналог `TGET`. |
 | `TSHOW имя` | Показать форму АВЛ, высоты `h` и баланс `b` каждого узла. |
 | `TDEL имя значение` | Удалить ключ; `TRUE`, если удалён, `FALSE`, если отсутствует. |
@@ -234,6 +241,8 @@ run 'MPUSH arr 10'
 ./dbms --file file.data --query 'TSHOW tree1'       # Схема дерева после загрузки из файла
 ./dbms --file file.data --query 'TINSERT tree1 20'  # FALSE
 ./dbms --file file.data --query 'TGET tree1 20'     # TRUE
+./dbms --file file.data --query 'TFIND tree1 10'    # TRUE
+./dbms --file file.data --query 'TFIND tree1 99'    # FALSE
 ./dbms --file file.data --query 'ISMEMBER tree1 99' # FALSE
 ./dbms --file file.data --query 'TDEL tree1 20'     # TRUE
 ./dbms --file file.data --query 'PRINT tree1'       # [10 30]
@@ -244,6 +253,9 @@ run 'MPUSH arr 10'
 Высота листа равна 1. Пустое дерево выводится как `[]`.
 Команда не изменяет данные. Файл хранит ключи, поэтому схема относится к
 восстановленному дереву текущего запуска, а не к состоянию прошлого процесса.
+`TFIND` ищет по значению, хранящемуся в узле. Так как отдельного поля значения
+в узле нет, оно совпадает с ключом. В Go поддерживается `TFIND`; остальные
+операции с AVL-деревом выполняются C++-программой.
 
 ## Ошибки и сохранение данных
 

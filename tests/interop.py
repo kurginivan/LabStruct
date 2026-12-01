@@ -15,6 +15,10 @@ with tempfile.TemporaryDirectory() as directory:
         query(cpp, f'{kind}PUSH {kind.lower()} 1', '1')
         query(go, f'{kind}PUSH {kind.lower()} 2', '2')
         query(cpp, f'PRINT {kind.lower()}', '[2 1]' if kind == 'S' else '[1 2]')
+    query(cpp, 'LPUSHMANY l 3 4', '[3 4]')
+    query(go, 'LPUSHFRONTMANY l 0 1', '[0 1]')
+    query(cpp, 'PRINT l', '[0 1 1 2 3 4]')
+    query(go, 'LREVERSE l', '[4 3 2 1 1 0]')
     for value in [30, 10, 20, 40, 50, 25]:
         query(cpp, f'TINSERT t {value}', 'TRUE')
     query(go, 'MPUSH m 3', '3')
