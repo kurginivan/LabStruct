@@ -31,14 +31,14 @@ class CLI(unittest.TestCase):
         return p
 
     def test_empty_creation(self):
-        for p in ('MFLSQ' if GO else 'MFLSQT'):
+        for p in 'MFLSQT':
             name = p.lower()
             self.query(f'{p}CREATE {name}', 'OK')
             self.query(f'PRINT {name}', '[]')
             self.query(f'{p}CREATE {name}', fail=True)
-        if not GO:
-            self.query('TGET t 0', 'FALSE')
-            self.query('TDEL t 0', 'FALSE')
+        self.query('TGET t 0', 'FALSE')
+        self.query('TDEL t 0', 'FALSE')
+        self.query('TSHOW t', '[]')
 
     def test_array(self):
         self.query('MCREATE a', 'OK')
@@ -113,7 +113,6 @@ class CLI(unittest.TestCase):
             self.query(f'{p}PUSH {name} 42', '42')
             self.query(f'{p}POP {name}', '42')
 
-    @unittest.skipIf(GO, 'AVL belongs to C++ per specification')
     def test_avl(self):
         for v in [10, 20, 30, 40, 50, 25]:
             self.query(f'TINSERT t {v}', 'TRUE')
@@ -137,7 +136,6 @@ class CLI(unittest.TestCase):
         self.query('TFIND t not-a-number', fail=True)
         self.assertEqual(self.file.read_bytes(), before)
 
-    @unittest.skipIf(GO, 'AVL belongs to C++ per specification')
     def test_avl_diagram(self):
         self.query('TSHOW missing', fail=True)
         self.query('MCREATE a', 'OK')

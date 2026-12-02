@@ -1,0 +1,6 @@
+LABSTRUCT 1
+F list1 0
+L list2 4 1 2 5 6
+Q queue1 1 20
+S stack1 1 10
+T tree1 2 10 30

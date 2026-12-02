@@ -17,7 +17,7 @@ type Container struct {
 	list  List
 	stack Stack
 	queue Queue
-	tree  []int // Дерево остается на числах (int)
+	tree  *AVLNode
 }
 type Database map[string]*Container
 
@@ -99,23 +99,18 @@ func load(path string) (Database, error) {
 		if err != nil {
 			return nil, err
 		}
-		// Если это дерево, парсим как int, иначе как string
 		if c.kind == 'T' {
-			values := make([]int, count)
-			for i, s := range row[3:] {
-				values[i], err = number(s)
-				if err != nil {
-					return nil, err
+			for _, s := range row[3:] {
+				value, parseErr := number(s)
+				if parseErr != nil {
+					return nil, parseErr
 				}
-			}
-			seen := map[int]bool{}
-			for _, v := range values {
-				if seen[v] {
+				var inserted bool
+				c.tree, inserted = insertAVL(c.tree, value)
+				if !inserted {
 					return nil, fmt.Errorf("duplicate AVL key")
 				}
-				seen[v] = true
 			}
-			c.tree = values
 		} else {
 			values := make([]string, count)
 			for i, s := range row[3:] {
@@ -174,10 +169,11 @@ func (db Database) Save(path string) (err error) {
 	for _, name := range names {
 		c := db[name]
 		if c.kind == 'T' {
-			if _, err = fmt.Fprintf(w, "%c %s %d", c.kind, name, len(c.tree)); err != nil {
+			values := avlValues(c.tree)
+			if _, err = fmt.Fprintf(w, "%c %s %d", c.kind, name, len(values)); err != nil {
 				return err
 			}
-			for _, v := range c.tree {
+			for _, v := range values {
 				if _, err = fmt.Fprintf(w, " %d", v); err != nil {
 					return err
 				}
@@ -206,7 +202,11 @@ func (db Database) Save(path string) (err error) {
 	return os.Rename(f.Name(), path)
 }
 func commands() map[string]int {
-	m := map[string]int{"PRINT": 2, "MPUSH": 3, "MINSERT": 4, "MGET": 3, "MDEL": 3, "MSET": 4, "MLEN": 2, "SPUSH": 3, "SPOP": 2, "SGET": 2, "QPUSH": 3, "QPOP": 2, "QGET": 2, "TFIND": 3}
+	m := map[string]int{
+		"PRINT": 2, "MPUSH": 3, "MINSERT": 4, "MGET": 3, "MDEL": 3, "MSET": 4, "MLEN": 2,
+		"SPUSH": 3, "SPOP": 2, "SGET": 2, "QPUSH": 3, "QPOP": 2, "QGET": 2,
+		"TINSERT": 3, "TDEL": 3, "TGET": 3, "TFIND": 3, "ISMEMBER": 3, "TSHOW": 2,
+	}
 	for _, c := range "MFLSQT" { // Добавлено T для создания
 		m[string(c)+"CREATE"] = 2
 	}
@@ -260,11 +260,14 @@ func (db Database) Execute(query string) (string, bool, error) {
 			return "", false, fmt.Errorf("container not found")
 		}
 		if c.kind == 'T' {
-			return "", false, fmt.Errorf("use C++ for AVL operations")
+			return fmt.Sprint(avlValues(c.tree)), false, nil
 		}
 		return fmt.Sprint(c.Values(false)), false, nil
 	}
 	kind := op[0]
+	if op == "ISMEMBER" {
+		kind = 'T'
+	}
 	action := op[1:]
 	if c != nil && c.kind != kind {
 		return "", false, fmt.Errorf("container type mismatch")
@@ -274,7 +277,7 @@ func (db Database) Execute(query string) (string, bool, error) {
 	}
 	if c == nil {
 		if action != "CREATE" && action != "PUSH" && action != "PUSHFRONT" && action != "PUSHBACK" &&
-			op != "LPUSHMANY" && op != "LPUSHFRONTMANY" {
+			op != "LPUSHMANY" && op != "LPUSHFRONTMANY" && op != "TINSERT" {
 			return "", false, fmt.Errorf("container not found; use CREATE or PUSH")
 		}
 		c, _ = newContainer(kind)
@@ -324,15 +327,17 @@ func (db Database) Execute(query string) (string, bool, error) {
 		case "PUSHFRONT":
 			return valA, true, c.list.Insert(0, valA)
 		case "PUSHBEFORE", "PUSHAFTER":
-			// Поиск по значению!
-			idx := c.list.Find(valA)
-			if idx == -1 {
-				return "", false, fmt.Errorf("element not found")
+			index, err := number(valA)
+			if err != nil {
+				return "", false, fmt.Errorf("list index out of range")
+			}
+			if _, err := c.list.At(index); err != nil {
+				return "", false, err
 			}
 			if action == "PUSHAFTER" {
-				idx++
+				index++
 			}
-			return valB, true, c.list.Insert(idx, valB)
+			return valB, true, c.list.Insert(index, valB)
 		case "GET":
 			p, e := c.list.At(a)
 			if e != nil {
@@ -358,13 +363,17 @@ func (db Database) Execute(query string) (string, bool, error) {
 			v, e := c.list.PopBack()
 			return v, true, e
 		case "DELBEFORE", "DELAFTER":
-			if _, e := c.list.At(a); e != nil {
+			index, err := number(valA)
+			if err != nil {
+				return "", false, fmt.Errorf("list index out of range")
+			}
+			if _, e := c.list.At(index); e != nil {
 				return "", false, e
 			}
 			if action == "DELAFTER" {
-				a++
+				a = index + 1
 			} else {
-				a--
+				a = index - 1
 			}
 		}
 		v, e := c.list.Delete(a)
@@ -392,16 +401,52 @@ func (db Database) Execute(query string) (string, bool, error) {
 		v, e := c.queue.Peek()
 		return v, false, e
 	case 'T':
+		if op == "TSHOW" {
+			return avlDiagram(c.tree), false, nil
+		}
 		value, err := number(valA)
 		if err != nil {
 			return "", false, fmt.Errorf("expected a 32-bit integer: %s", valA)
 		}
-		for _, treeValue := range c.tree {
-			if treeValue == value {
+		switch op {
+		case "TFIND", "TGET", "ISMEMBER":
+			if searchAVL(c.tree, value) {
 				return "TRUE", false, nil
 			}
+			return "FALSE", false, nil
+		case "TINSERT":
+			var inserted bool
+			c.tree, inserted = insertAVL(c.tree, value)
+			if inserted {
+				return "TRUE", true, nil
+			}
+			return "FALSE", false, nil
+		case "TDEL":
+			var removed bool
+			c.tree, removed = removeAVL(c.tree, value)
+			if removed {
+				return "TRUE", true, nil
+			}
+			return "FALSE", false, nil
 		}
-		return "FALSE", false, nil
 	}
 	return "", false, fmt.Errorf("unknown command")
+}
+
+func avlDiagram(root *AVLNode) string {
+	if root == nil {
+		return "[]"
+	}
+	var out strings.Builder
+	var draw func(*AVLNode, string, string)
+	draw = func(node *AVLNode, indent, label string) {
+		if node == nil {
+			return
+		}
+		fmt.Fprintf(&out, "%s%s%d (h=%d, b=%d)\n", indent, label, node.key, node.height, avlBalanceFactor(node))
+		draw(node.left, indent+"    ", "L: ")
+		draw(node.right, indent+"    ", "R: ")
+	}
+	draw(root, "", "ROOT: ")
+	return strings.TrimSuffix(out.String(), "\n")
 }

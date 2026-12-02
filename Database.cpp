@@ -280,9 +280,9 @@ QueryResult Database::execute(const string& query) {
         if (action == "PUSHFRONT") { add(0, valA); return {valA, true}; }
 
         if (action == "PUSHBEFORE" || action == "PUSHAFTER") {
-            int idx = type == 'F' ? findSingly(c.singly, valA) : findDoubly(c.doubly, valA);
-            if (idx == -1) throw invalid_argument("Element not found");
-            add(idx + (action == "PUSHAFTER" ? 1 : 0), valB);
+            int index = number(valA);
+            get(index);
+            add(index + (action == "PUSHAFTER" ? 1 : 0), valB);
             return {valB, true};
         }
 
@@ -301,8 +301,8 @@ QueryResult Database::execute(const string& query) {
             index = length() - 1;
         }
         if (action == "DELBEFORE" || action == "DELAFTER") {
-            int target = type == 'F' ? findSingly(c.singly, valA) : findDoubly(c.doubly, valA);
-            if (target == -1) throw invalid_argument("Element not found");
+            int target = number(valA);
+            get(target);
             index = target + (action == "DELAFTER" ? 1 : -1);
         }
         return {erase(index), true};

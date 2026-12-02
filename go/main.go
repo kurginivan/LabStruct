@@ -7,7 +7,7 @@ import (
 
 func run() error {
 	if len(os.Args) == 2 && os.Args[1] == "--help" {
-		fmt.Println("Usage: labstruct-go --file PATH --query 'COMMAND name [arguments]'\nTypes: M F L S Q. AVL value search (TFIND) is supported; other AVL operations use the C++ executable. See README.md.")
+		fmt.Println("Usage: labstruct-go --file PATH --query 'COMMAND name [arguments]'\nTypes: M F L S Q T (AVL tree). See README.md.")
 		return nil
 	}
 	file, query := "", ""

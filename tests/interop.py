@@ -1,4 +1,4 @@
-"""Verify C++/Go persistence compatibility, including preservation of AVL records."""
+"""Verify C++/Go persistence compatibility, including AVL operations."""
 import pathlib
 import subprocess
 import sys
@@ -21,8 +21,13 @@ with tempfile.TemporaryDirectory() as directory:
     query(go, 'LREVERSE l', '[4 3 2 1 1 0]')
     for value in [30, 10, 20, 40, 50, 25]:
         query(cpp, f'TINSERT t {value}', 'TRUE')
-    query(go, 'MPUSH m 3', '3')
     query(cpp, 'PRINT t', '[10 20 25 30 40 50]')
-    query(cpp, 'TDEL t 30', 'TRUE')
+    query(go, 'TINSERT t 60', 'TRUE')
+    query(cpp, 'PRINT t', '[10 20 25 30 40 50 60]')
+    query(go, 'TDEL t 30', 'TRUE')
+    query(cpp, 'PRINT t', '[10 20 25 40 50 60]')
+    query(cpp, 'TDEL t 10', 'TRUE')
+    query(go, 'PRINT t', '[20 25 40 50 60]')
+    query(go, 'MPUSH m 3', '3')
     query(go, 'PRINT m', '[1 2 3]')
-print('PASS: shared format for all linear structures; Go preserves C++ AVL data')
+print('PASS: shared format for linear structures and AVL operations')
